@@ -13,7 +13,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,10 +20,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +39,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,7 +55,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavController
 import com.yandex.mapkit.Animation
 import com.yandex.mapkit.MapKitFactory
@@ -92,10 +93,8 @@ import ru.fogmap.map.FogMask.HolePx
 import ru.fogmap.map.FogMaskOverlay
 import ru.fogmap.map.RegionBordersLayer
 import ru.fogmap.tracking.TrackingPreconditions
-import ru.fogmap.tracking.TrackingService
 import ru.fogmap.tracking.TrustEngine
 import ru.fogmap.tracking.RecordingStatus
-import ru.fogmap.tracking.TrackingHealth
 import ru.fogmap.ui.RecordingControls
 import ru.fogmap.ui.BottomBar
 import ru.fogmap.ui.theme.isDarkTheme
@@ -121,21 +120,11 @@ fun MapScreen(nav: NavController) {
     val prefs by app.container.dataStore.data
         .collectAsState(initial = androidx.datastore.preferences.core.preferencesOf())
     val recording by app.container.settingsRepository.recordingEnabled
-        .collectAsState(initial = true)
-    // Возраст последнего фикса тикает раз в секунду: плашка обязана показать
-    // «нет фиксов N мин» сама, без открытия настроек (change recording-mode, 7.3).
-    var nowWallMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    val tickerLifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(tickerLifecycle) {
-        // Тик только пока экран на виду: иначе свёрнутая карта будила бы поток
-        // раз в секунду всё время жизни процесса (ревью эффективности).
-        tickerLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
-                nowWallMs = System.currentTimeMillis()
-                kotlinx.coroutines.delay(1_000L)
-            }
-        }
-    }
+        .collectAsState(initial = false)
+    // Единый статус записи (change main-screen-record-button, D2): возраст
+    // фикса тикает в holder-е, а не отдельным таймером этого экрана.
+    val status by app.container.recordingStatus.status
+        .collectAsState(initial = RecordingStatus.Snapshot(RecordingStatus.State.OFF, 0L))
     val hasPlay = remember { TrackingPreconditions.playServicesAvailable(context) }
     // Ночная карта синхронно с темой оболочки: тёмная → night, светлая → day
     // (remove-system-theme: системного режима нет). Fallback — FogMask.FORCE_DAY_MAP.
@@ -143,7 +132,66 @@ fun MapScreen(nav: NavController) {
     val useNightMap = darkTheme && !FogMask.FORCE_DAY_MAP
     val veilColor = Color(if (darkTheme) FogMask.VEIL_DARK else FogMask.VEIL_LIGHT)
 
-    Scaffold(bottomBar = { BottomBar(nav, "map") }) { pad ->
+    Scaffold(
+        bottomBar = { BottomBar(nav, "map") },
+        floatingActionButtonPosition = FabPosition.Center,
+        floatingActionButton = {
+            // Главное действие приложения (change main-screen-record-button):
+            // круглая кнопка внизу по центру с подписью состояния над ней.
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+                ) {
+                    Text(
+                        RecordingStatus.label(status),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = when (status.state) {
+                            RecordingStatus.State.OFF -> MaterialTheme.colorScheme.onSurfaceVariant
+                            RecordingStatus.State.LIVE -> MaterialTheme.colorScheme.primary
+                            RecordingStatus.State.STALE -> MaterialTheme.colorScheme.error
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = if (recording) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary,
+                    contentColor = if (recording) MaterialTheme.colorScheme.onError
+                    else MaterialTheme.colorScheme.onPrimary,
+                    tonalElevation = 3.dp,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier.size(72.dp).combinedClickable(
+                        onClick = {
+                            scope.launch {
+                                // Те же ворота, что у тумблера в Настройках:
+                                // без обязательных разрешений запись не включается.
+                                val want = !recording
+                                if (!want || RecordingControls.canEnable(context)) {
+                                    app.container.settingsRepository.setRecordingEnabled(want)
+                                } else {
+                                    nav.navigate("settings")
+                                }
+                            }
+                        },
+                        onLongClick = { nav.navigate("settings") }
+                    )
+                ) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (recording) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                            contentDescription = if (recording) "Остановить запись" else "Начать запись",
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+            }
+        }
+    ) { pad ->
         if (!hasPlay) {
             MapPlaceholder(
                 modifier = Modifier.fillMaxSize().padding(pad),
@@ -852,13 +900,10 @@ fun MapScreen(nav: NavController) {
                 veilColor = veilColor,
                 modifier = Modifier.fillMaxSize()
             )
-            // Статус-чипы слева внизу над логотипом SDK: сверху — состояние
-            // геолокации (спека map-render), снизу — запись сессии. Компоновка
-            // отдельной строкой, чтобы чипы не наложились (design.md D5).
+            // Чип геолокации — отдельный информационный элемент (change
+            // main-screen-record-button): низ по центру отдан главной кнопке.
             Column(
-                Modifier.align(Alignment.BottomStart)
-                    .padding(start = 16.dp, bottom = 64.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 16.dp)
             ) {
                 // (спека map-render) Чип состояния геолокации: объясняет, почему
                 // живой точки на экране ещё нет. Четыре состояния считает
@@ -880,50 +925,6 @@ fun MapScreen(nav: NavController) {
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
-                }
-                val status = RecordingStatus.of(
-                    recording = recording,
-                    sinceMs = TrackingHealth.sinceMs(),
-                    nowMs = nowWallMs
-                )
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    modifier = Modifier.combinedClickable(
-                        onClick = {
-                            scope.launch {
-                                // Включение проходит те же ворота, что и тумблер
-                                // в Настройках: без точной и фоновой геолокации
-                                // запись не включается (change recording-mode, D9).
-                                val want = !recording
-                                if (!want || RecordingControls.canEnable(context)) {
-                                    app.container.settingsRepository.setRecordingEnabled(want)
-                                } else {
-                                    nav.navigate("settings")
-                                }
-                            }
-                        },
-                        onLongClick = { nav.navigate("settings") }
-                    )
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            when (status.state) {
-                                RecordingStatus.State.OFF -> "⏸ " + RecordingStatus.label(status)
-                                RecordingStatus.State.LIVE -> "● " + RecordingStatus.label(status)
-                                RecordingStatus.State.STALE -> "⚠ " + RecordingStatus.label(status)
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = when (status.state) {
-                                RecordingStatus.State.OFF -> MaterialTheme.colorScheme.onSurface
-                                RecordingStatus.State.LIVE -> MaterialTheme.colorScheme.primary
-                                RecordingStatus.State.STALE -> MaterialTheme.colorScheme.error
-                            }
-                        )
-                    }
                 }
             }
             // Правая колонка: зум + «Где я» (remove-map-rotation: компаса нет,

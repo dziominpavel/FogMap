@@ -29,7 +29,7 @@ class RecordingMigrationTest {
     }
 
     @Test
-    fun `чистая установка пишет по умолчанию`() {
-        assertTrue(RecordingMigration.resolve(enabled = null, legacyPaused = null))
+    fun `чистая установка запись выключена`() {
+        assertFalse(RecordingMigration.resolve(enabled = null, legacyPaused = null))
     }
 }

@@ -18,7 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavController
 import ru.fogmap.FogMapApp
 import ru.fogmap.diag.DevLog
-import ru.fogmap.tracking.TrackingService
+import ru.fogmap.tracking.RecordingStatus
 
 /**
  * Нижняя навигация (ui-dark-redesign 2.1): иконки Material + подписи,
@@ -28,10 +28,9 @@ import ru.fogmap.tracking.TrackingService
 fun BottomBar(nav: NavController, current: String) {
     val context = LocalContext.current
     val app = context.applicationContext as FogMapApp
-    val enabled by app.container.settingsRepository.recordingEnabled.collectAsState(initial = true)
-    // Запись активна: тумблер включён и гео разрешено (MapScreen в этом
-    // состоянии автостартует TrackingService).
-    val recording = enabled && TrackingService.canTrack(context)
+    val status by app.container.recordingStatus.status
+        .collectAsState(initial = RecordingStatus.Snapshot(RecordingStatus.State.OFF, 0L))
+    val recording = RecordingBadge.visible(status)
 
     val entries = listOf(
         Triple("map", "Карта", Icons.Filled.Map),

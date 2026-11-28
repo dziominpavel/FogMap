@@ -23,7 +23,8 @@ object RecordingMigration {
         enabled != null -> enabled
         // Переход со старой версии: пауза была выключена — значит, писали.
         legacyPaused != null -> !legacyPaused
-        // Чистая установка: запись включена (иначе первый же выезд пустой).
-        else -> true
+        // Чистая установка: запись выключена — владелец включает её перед
+        // поездкой (change main-screen-record-button).
+        else -> false
     }
 }

@@ -5,6 +5,18 @@
 
 ## [Unreleased]
 
+**Добавлено**
+- На главном экране крупная кнопка play/stop записи: нажал перед поездкой — поехал, приехал — выключил.
+
+**Изменено**
+- Запись по умолчанию выключена: включайте её кнопкой перед поездкой; прежний выбор сохраняется.
+- Точка на вкладке «Карта» показывает реальную запись, а не просто включённый тумблер.
+
+### main-screen-record-button
+- change-id: main-screen-record-button; затронуты app-shell, map-render, tracking.
+- Кнопка вынесена в слот Scaffold; общий RecordingStatusHolder тикает только при включённой записи; дефолт миграции — выключено.
+- Проверки: RecordingStatusHolderTest, RecordingMigrationTest, RecordingBadgeTest, openspec validate --all.
+
 ## [1.10.0] — 2026-11-16 (MINOR)
 
 **Добавлено**

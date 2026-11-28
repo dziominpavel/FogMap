@@ -5,7 +5,11 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import ru.fogmap.data.db.AppDatabase
+import ru.fogmap.tracking.RecordingStatusHolder
 
 private val Context.prefs: DataStore<Preferences> by preferencesDataStore(name = "fogmap")
 
@@ -37,6 +41,11 @@ class AppContainer(val context: Context) {
     val trackRepository = TrackRepository(db, achievementRepository)
     val statsRepository = StatsRepository(db)
     val settingsRepository = SettingsRepository(dataStore, db)
+    // Общий статус записи для карты, настроек и навигации (D2).
+    val recordingStatus = RecordingStatusHolder(
+        recording = settingsRepository.recordingEnabled,
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    )
     val regionProgressRepository = RegionProgressRepository(db)
     // Achievements: тот же db, миграция 6→7 уже в addMigrations выше.
 }

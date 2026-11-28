@@ -34,7 +34,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val recording = runCatching {
                 (application as FogMapApp).container.settingsRepository.recordingEnabled.first()
-            }.getOrDefault(true)
+            }.getOrDefault(false)
             runCatching { ru.fogmap.ui.RecordingControls.ensureStarted(this@MainActivity, recording, "ui") }
         }
         setContent {

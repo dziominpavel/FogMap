@@ -55,9 +55,9 @@ fun SettingsScreen(nav: NavController) {
     var done by remember { mutableStateOf(false) }
     val prefs by app.container.dataStore.data.collectAsState(initial = preferencesOf())
     val themeMode = prefs[ru.fogmap.data.PrefsKeys.THEME_MODE] ?: ThemeModes.DEFAULT
-    // Тумблер записи (change recording-mode): единственное место переключения.
+    // Тумблер записи: дубль главной кнопки на карте, те же ворота и состояние.
     val recording by app.container.settingsRepository.recordingEnabled
-        .collectAsState(initial = true)
+        .collectAsState(initial = false)
     // Границы регионов на карте (add-region-borders), default false.
     val regionBorders = prefs[ru.fogmap.data.PrefsKeys.REGION_BORDERS] ?: false
     // ВРЕМЕННОЕ (dev-logging): тумблер диагностики.

@@ -17,10 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,12 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.fogmap.FogMapApp
 import ru.fogmap.tracking.RecordingReadiness
 import ru.fogmap.tracking.RecordingStatus
-import ru.fogmap.tracking.TrackingHealth
 import ru.fogmap.ui.BgHealthIntents
 import ru.fogmap.ui.RecordingControls
 
@@ -53,8 +49,9 @@ import ru.fogmap.ui.RecordingControls
 fun RecordingSection(app: FogMapApp, onDetails: (() -> Unit)? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val recording by app.container.settingsRepository.recordingEnabled.collectAsState(initial = true)
-    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val recording by app.container.settingsRepository.recordingEnabled.collectAsState(initial = false)
+    val status by app.container.recordingStatus.status
+        .collectAsState(initial = RecordingStatus.Snapshot(RecordingStatus.State.OFF, 0L))
     // Готовность меняется только действиями в системных экранах: считаем при
     // входе и при возврате (ON_RESUME), а не двумя IPC в секунду.
     var entries by remember { mutableStateOf(RecordingControls.entries(context)) }
@@ -68,15 +65,6 @@ fun RecordingSection(app: FogMapApp, onDetails: (() -> Unit)? = null) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    // Секундный тик нужен только возрасту фикса.
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            delay(1_000L)
-        }
-    }
-
-    val status = RecordingStatus.of(recording, TrackingHealth.sinceMs(), nowMs)
     val canEnable = RecordingReadiness.canEnable(entries)
 
     Card(Modifier.fillMaxWidth()) {

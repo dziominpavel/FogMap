@@ -45,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.fogmap.FogMapApp
 import ru.fogmap.tracking.BgHealth
+import ru.fogmap.tracking.RecordingStatus
 import ru.fogmap.tracking.TrackingLife
 import ru.fogmap.ui.BgHealthIntents
 import ru.fogmap.ui.BottomBar
@@ -63,10 +64,10 @@ fun BgHealthScreen(nav: NavController) {
     val context = LocalContext.current
     val app = context.applicationContext as FogMapApp
     val scope = rememberCoroutineScope()
-    val recording by app.container.settingsRepository.recordingEnabled
-        .collectAsState(initial = true)
+    val status by app.container.recordingStatus.status
+        .collectAsState(initial = RecordingStatus.Snapshot(RecordingStatus.State.OFF, 0L))
     // BgHealth говорит о «паузе» историческим языком; смысл тот же — запись выключена.
-    val paused = !recording
+    val paused = status.state == RecordingStatus.State.OFF
     var snapshot by remember { mutableStateOf<BgHealth.Snapshot?>(null) }
     var checkedAt by remember { mutableLongStateOf(0L) }
 
